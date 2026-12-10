@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  MAX_FILE_BYTES, candidateName, comparison, containsTerm, evaluate, generateCriteria, guessLanguage, normalize,
+  rankingCsv, sampleCriteria, sampleResumes, sampleRole, termsFrom, validateCriteria, validateFile,
+} from "../src/screening.js";
+import { parseLegacyDoc } from "../src/legacy-doc.js";
+import { legacyDoc } from "./fixtures.mjs";
+
+const singleton = [{ name: "Skills", weight: 100, terms: "React, Python" }];
+const resume = (id, name, text) => ({ id, name, text, filename: `${id}.txt` });
+
+test("extracts unique terms and handles accents, punctuation, and complete words", () => {
+  assert.deepEqual(termsFrom(" Gestión; gestion, C++\nNode.js"), ["Gestión", "C++", "Node.js"]);
+  assert.ok(containsTerm(normalize("GestiÓn, C++, Node.js. PostgreSQL"), "gestion"));
+  assert.ok(containsTerm(normalize("GestiÓn, C++, Node.js."), "C++"));
+  assert.ok(containsTerm(normalize("GestiÓn, C++, Node.js."), "Node.js"));
+  assert.ok(!containsTerm(normalize("Reactive and PostgreSQL"), "React"));
+  assert.ok(!containsTerm(normalize("Reactive and PostgreSQL"), "SQL"));
+});
+
+test("generates role-specific criteria in English and Spanish with valid weights", () => {
+  for (const description of [sampleRole.description, "Buscamos una persona con experiencia en ventas, prospección, comunicación y análisis de datos."]) {
+    const language = guessLanguage(description);
+    assert.equal(language, description.startsWith("Buscamos") ? "es" : "en");
+    const criteria = generateCriteria(description, language);
+    assert.equal(validateCriteria(criteria, language), "");
+    assert.ok(criteria.some(item => language === "es" ? item.terms.includes("prospección") : item.terms.includes("figma")));
+  }
+});
+
+test("validates weight totals, integer range, duplicate names and missing terms", () => {
+  assert.match(validateCriteria([]), /between/);
+  assert.match(validateCriteria([{ ...singleton[0], terms: "" }]), /term/);
+  assert.match(validateCriteria([{ ...singleton[0], weight: 0 }]), /between/);
+  assert.match(validateCriteria([{ ...singleton[0], weight: 99.1 }]), /whole/);
+  assert.match(validateCriteria([{ ...singleton[0], weight: 99 }]), /add up/);
+  assert.match(validateCriteria([singleton[0], { ...singleton[0], name: " skílls " }]), /unique/);
+});
+
+test("validates supported file extensions, empty content, and maximum size", () => {
+  for (const extension of ["PDF", "docx", "doc", "jpg", "jpeg", "png", "txt"]) {
+    assert.equal(validateFile({ name: `Resume.${extension}`, size: MAX_FILE_BYTES }), "");
+  }
+  assert.match(validateFile({ name: "Resume.exe", size: 10 }), /Unsupported/);
+  assert.match(validateFile({ name: "Resume.txt", size: 0 }), /empty/);
+  assert.match(validateFile({ name: "Resume.txt", size: MAX_FILE_BYTES + 1 }), /exceeds/);
+  assert.equal(candidateName("CV-Charlotte_Perez.docx"), "Charlotte Perez");
+});
+
+test("ranks by weighted score, breaks ties consistently, keeps evidence from source", () => {
+  const criteria = [{ name: "Research", weight: 70, terms: "interviews, synthesis" }, { name: "Design", weight: 30, terms: "Figma" }];
+  const items = [resume("b", "Bob", "Skilled in Figma."), resume("a", "Ari", "Led interviews and synthesis."), resume("c", "Cory", "Led interviews and synthesis.")];
+  const results = evaluate(sampleRole, criteria, items);
+  assert.deepEqual(results.map(item => [item.name, item.rank, item.score]), [["Ari", 1, 3.5], ["Cory", 2, 3.5], ["Bob", 3, 1.5]]);
+  assert.deepEqual(results[0].dimensions[0].evidence, ["Led interviews and synthesis."]);
+  assert.deepEqual(results[0].dimensions[1].missing, ["Figma"]);
+  assert.equal(evaluate(sampleRole, singleton, [resume("a", "Ari", "No matches.")])[0].score, 0);
+});
+
+test("accepts 400 resumes and rejects zero or 401", () => {
+  const items = Array.from({ length: 400 }, (_, index) => resume(String(index), `Candidate ${index}`, "React and Python development."));
+  assert.equal(evaluate(sampleRole, singleton, items).length, 400);
+  assert.throws(() => evaluate(sampleRole, singleton, []), /1 and 400/);
+  assert.throws(() => evaluate(sampleRole, singleton, [...items, items[0]]), /1 and 400/);
+});
+
+test("generates an interview guide from strengths and gaps in the report language", () => {
+  const top = evaluate(sampleRole, sampleCriteria, sampleResumes)[0];
+  const guide = comparison(top, "es");
+  assert.equal(top.score, 4.8);
+  assert.equal(guide.gaps.length, 1);
+  assert.equal(guide.strengths.length, 2);
+  assert.match(guide.questions[0], /Describe un proyecto/);
+});
+
+test("exports escaped CSV and neutralizes spreadsheet formulas", () => {
+  const candidate = evaluate(sampleRole, singleton, [resume("x", '=SUM("A1", 2)', "React")])[0];
+  const csv = rankingCsv(singleton, [candidate], "es");
+  assert.match(csv, /Posición/);
+  assert.ok(csv.includes('"\'=SUM(""A1"", 2)"'));
+  assert.match(csv, /"2.50"/);
+});
+
+test("reads compressed and UTF-16 text from a Word 97–2003 piece table", () => {
+  assert.equal(parseLegacyDoc(legacyDoc("R&D résumé in Word", true)), "R&D résumé in Word\n");
+  assert.equal(parseLegacyDoc(legacyDoc("Résumé and trabajo de investigación")), "Résumé and trabajo de investigación\n");
+  assert.throws(() => parseLegacyDoc(Buffer.from("invalid file")));
+});

@@ -1,0 +1,149 @@
+import { MAX_CRITERIA, MAX_RESUMES, SUPPORTED_FILES, comparison, weightTotal } from "./screening.js";
+import { avatar, brand, escapeHtml as h, icon, pill, reportText } from "./views.js";
+
+const steps = ["Job posting", "Scorecard", "Resumes", "Review"];
+const stepIcons = ["file", "sliders", "upload", "check"];
+const score = (value) => Number(value).toFixed(2);
+const countLabel = (count, t) => `${count} ${count === 1 ? t("resume", "currículum") : t("resumes", "currículums")}`;
+
+export function shell(content) {
+  return `<a class="skip-link" href="#workspace-main">Skip to content</a>
+    <header class="app-header"><div class="frame"><a href="#/" aria-label="Fieldnote home">${brand()}</a><nav aria-label="Workspace navigation"><a href="#/workspace">${icon("grid", 17)} <span>Workspace</span></a><a href="#/example">${icon("chart", 18)} <span>Example</span></a></nav><span class="local-label">${icon("lock", 15)} Local workspace</span></div></header>
+    <main id="workspace-main" class="frame workspace-main">${content}</main>
+    <dialog id="modal" class="modal"><div id="modal-content"></div></dialog><div class="toast-area" id="toast-area" role="status" aria-live="polite"></div>`;
+}
+
+export function dashboard(projects) {
+  return shell(`<div class="workspace-heading"><div><p class="eyebrow"><span class="eyebrow-dot"></span> YOUR WORKSPACE</p><h1>Hiring processes</h1><p>Manage your scorecards, resumes, and reports.</p></div><a class="button btn-primary" href="#/workspace/new">${icon("plus", 18)} New process</a></div>
+    ${projects.length ? `<section class="workspace-panel processes" aria-label="Saved hiring processes"><div class="panel-line"><h2>All processes</h2><span>${projects.length} ${projects.length === 1 ? "process" : "processes"}</span></div>
+       ${projects.map(project => `<div class="process-row"><span class="process-icon">${icon("folder")}</span><div class="process-name"><a href="#/workspace/${h(project.id)}${project.results ? "/report" : ""}">${h(project.title || "Untitled process")}</a><small>${project.resumes.length} ${project.resumes.length === 1 ? "resume" : "resumes"} · ${new Date(project.updatedAt).toLocaleDateString(undefined, { dateStyle: "medium" })}</small></div>${pill(project.results ? "Complete" : "Draft", project.results ? "pill-green" : "")}
+       <a class="button btn-text process-open" href="#/workspace/${h(project.id)}${project.results ? "/report" : ""}" aria-label="Open ${h(project.title || "untitled process")}">${icon("arrow", 19)}</a><button class="icon-button subtle" data-action="confirm-delete" data-id="${h(project.id)}" aria-label="Delete ${h(project.title || "untitled process")}">${icon("trash", 17)}</button></div>`).join("")}</section>`
+      : `<section class="workspace-panel empty-state"><span class="empty-icon">${icon("folder", 29)}</span><h2>Your workspace is empty</h2><p>Add a job posting to create your first scorecard and review a batch of resumes.</p><a class="button btn-primary" href="#/workspace/new">${icon("plus", 17)} New process</a></section>`}
+    <a href="#/example" class="sample-link"><span class="process-icon">${icon("chart")}</span><span><strong>Explore an example report</strong><small>See how a shortlist, scorecard, and interview guide fit together.</small></span>${icon("diagonal", 19)}</a>`);
+}
+
+function uploadBox(id, multiple, title, busy) {
+  return `<div class="dropzone" data-drop="${id}"><span class="drop-icon">${icon("upload", 22)}</span><label for="${id}">${title}</label>
+    <p>Drag and drop or <span>browse files</span></p><small>PDF, DOCX, DOC, TXT, JPG, PNG · 15 MB per file</small>
+    <input type="file" id="${id}" name="${id}" accept="${SUPPORTED_FILES}" ${multiple ? "multiple" : ""} ${busy ? "disabled" : ""}></div>`;
+}
+
+function posting(project, busy) {
+  return `<h2>Start with the job posting</h2><p class="panel-description">Give the role a name and add the job description to suggest a scorecard.</p>
+    <label class="field">Role name<input name="title" maxlength="100" placeholder="e.g. Product Designer" value="${h(project.title)}" required ${busy ? "disabled" : ""}></label>
+    <div class="field"><label for="job-description">Job description</label><textarea id="job-description" name="description" maxlength="30000" rows="7" placeholder="Paste the responsibilities, required skills, and outcomes for this role." required ${busy ? "disabled" : ""}>${h(project.description)}</textarea></div>
+    ${uploadBox("job-file", false, "Upload a job posting", busy)}
+    <div class="inline-settings"><div class="field"><label for="report-language">Report language</label><select id="report-language" name="outputLanguage" ${busy ? "disabled" : ""}><option value="auto" ${project.outputLanguage === "auto" ? "selected" : ""}>Detect from posting</option><option value="en" ${project.outputLanguage === "en" ? "selected" : ""}>English</option><option value="es" ${project.outputLanguage === "es" ? "selected" : ""}>Español</option></select></div>
+    <button type="button" class="button btn-text" data-action="sample-posting" ${busy ? "disabled" : ""}>${icon("file", 16)} Try a sample posting</button></div>`;
+}
+
+function scorecard(project) {
+  const total = weightTotal(project.criteria);
+  return `<h2>Set your scorecard</h2><p class="panel-description">Edit the suggested criteria and use commas to separate terms. Weights must add up to 100%.</p>
+     <div class="criteria-list">${project.criteria.map((criterion, index) => `<fieldset class="criterion"><legend>Criterion ${index + 1}</legend><div>
+        <label class="field">Criterion name<input data-index="${index}" name="criterionName" maxlength="70" value="${h(criterion.name)}" placeholder="e.g. User research"></label>
+        <label class="field weight-field">Weight (%)<input data-index="${index}" name="weight" type="number" min="1" max="100" value="${h(criterion.weight)}"></label>
+        <button type="button" class="icon-button subtle criterion-remove" data-action="remove-criterion" data-index="${index}" aria-label="Remove criterion ${index + 1}">${icon("trash", 17)}</button>
+        <label class="field term-field">Evidence terms<input data-index="${index}" name="terms" maxlength="500" value="${h(criterion.terms)}" placeholder="e.g. user research, usability testing, interviews"></label>
+      </div></fieldset>`).join("")}</div>
+      <div class="inline-settings criteria-footer"><button type="button" class="button btn-outline" data-action="add-criterion" ${project.criteria.length >= MAX_CRITERIA ? "disabled" : ""}>${icon("plus", 17)} Add criterion</button>
+      <span id="weight-total" class="weight-total ${total === 100 ? "weight-valid" : ""}">Total ${total}%</span></div>`;
+}
+
+function resumes(project, busy, uploadNotice) {
+  return `<h2>Add candidate resumes</h2><p class="panel-description">Upload up to ${MAX_RESUMES} files. You can edit candidate names after uploading.</p>
+    ${uploadBox("resume-files", true, "Upload candidate resumes", busy)}
+    <div class="inline-settings file-heading"><strong>${project.resumes.length} / ${MAX_RESUMES} resumes</strong><button class="button btn-text" type="button" data-action="sample-resumes" ${busy || project.resumes.some(item => item.sample) ? "disabled" : ""}>${icon("file", 16)} Add sample resumes</button></div>
+    ${uploadNotice.length ? `<ul class="upload-errors">${uploadNotice.map(message => `<li>${h(message)}</li>`).join("")}</ul>` : ""}
+    ${project.resumes.length ? `<ul class="resume-list">${project.resumes.map((item, index) => `<li><span class="process-icon">${icon("file", 17)}</span><div><label class="sr-only" for="resume-${index}">Candidate name ${index + 1}</label><input id="resume-${index}" name="resumeName" data-index="${index}" maxlength="100" value="${h(item.name)}" ${busy ? "disabled" : ""}><small>${h(item.filename)}</small></div><button type="button" class="icon-button subtle" aria-label="Remove ${h(item.filename)}" data-action="remove-resume" data-id="${h(item.id)}" ${busy ? "disabled" : ""}>${icon("x", 18)}</button></li>`).join("")}</ul>` : ""}
+  `;
+}
+
+function review(project) {
+  return `<h2>Review and evaluate</h2><p class="panel-description">Check the role, scorecard, and resumes before running the evaluation.</p>
+    <dl class="review-data"><div><dt>Role</dt><dd>${h(project.title)}</dd></div><div><dt>Resumes</dt><dd>${project.resumes.length}</dd></div><div><dt>Report language</dt><dd>${project.language === "es" ? "Español" : "English"}</dd></div></dl>
+    <div class="review-criteria"><h3>Criterion weights</h3><ul>${project.criteria.map(item => `<li><span>${h(item.name)}</span><strong>${h(item.weight)}%</strong></li>`).join("")}</ul></div><p class="info-line">${icon("lock", 17)} Files and results are processed in this browser.</p>`;
+}
+
+export function wizard(project, busy, progress, uploadNotice) {
+  const step = project.step;
+  const panels = [posting, scorecard, resumes, review];
+  return shell(`<a class="breadcrumbs" href="#/workspace">${icon("back", 17)} All processes</a>
+    <div class="workspace-heading compact"><div><p class="eyebrow"><span class="eyebrow-dot"></span> HIRING PROCESS</p><h1>${h(project.title || "New process")}</h1></div>${pill("Draft")}</div>
+    <div class="wizard-layout"><aside><ol class="wizard-steps">${steps.map((item, index) => `<li class="${index === step ? "current" : index < step ? "done" : ""}"><button type="button" data-action="step-to" data-step="${index}" ${index === step ? 'aria-current="step"' : ""} ${index >= step || busy ? "disabled" : ""}><span>${icon(index < step ? "check" : stepIcons[index], 17)}</span><span>${item}</span></button></li>`).join("")}</ol></aside>
+      <form class="workspace-panel wizard-panel" id="wizard-form" novalidate>${panels[step](project, busy, uploadNotice)}
+       <p class="form-message" id="form-message" role="alert" hidden></p>
+       <p class="progress-message" id="progress-message" role="status" ${progress ? "" : "hidden"}>${h(progress)}</p>
+       <div class="wizard-actions">${step > 0 ? `<button type="button" class="button btn-outline" data-action="step-to" data-step="${step - 1}" ${busy ? "disabled" : ""}>${icon("back", 17)} Back</button>` : "<span></span>"}<button type="submit" class="button btn-primary" ${busy ? "disabled" : ""}>${["Continue to scorecard", "Continue to resumes", "Review process", "Run evaluation"][step]} ${icon(step === 3 ? "play" : "arrow", 17)}</button></div>
+      </form></div>`);
+}
+
+const plotColors = ["#286650", "#8561a1", "#bd662f"];
+function radar(criteria, results, t) {
+  if (criteria.length < 3) return "";
+  const radius = 97;
+  const center = [175, 131];
+  const point = (index, factor) => {
+    const angle = Math.PI * 2 * index / criteria.length - Math.PI / 2;
+    return [center[0] + Math.cos(angle) * radius * factor, center[1] + Math.sin(angle) * radius * factor];
+  };
+  const points = (getFactor) => criteria.map((_, index) => point(index, getFactor(index)).map(num => num.toFixed(1)).join(",")).join(" ");
+  const grid = [0.2, 0.4, 0.6, 0.8, 1].map(level => `<polygon points="${points(() => level)}" fill="none" stroke="#dce6df"/>`);
+  const axes = criteria.map((_, index) => { const [x, y] = point(index, 1); return `<line x1="${center[0]}" y1="${center[1]}" x2="${x}" y2="${y}" stroke="#dce6df"/>`; });
+  const polys = results.map((result, index) => `<polygon points="${points(dimension => result.dimensions[dimension].score / 5)}" fill="${plotColors[index]}" fill-opacity=".12" stroke="${plotColors[index]}" stroke-width="2.5" stroke-linejoin="round"/>`);
+  const labels = criteria.map((criterion, index) => {
+    const [x, y] = point(index, 1.16);
+    const name = criterion.name.length > 21 ? criterion.name.slice(0, 19) + "…" : criterion.name;
+    return `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="#39483e" stroke="#f4f8f2" stroke-width="4" paint-order="stroke" stroke-linejoin="round" font-size="10.5"><title>${h(criterion.name)}</title>${h(name)}</text>`;
+  });
+  return `<div class="radar"><svg viewBox="0 0 350 263" role="img" aria-label="${t("Candidate scores compared by criterion", "Comparación de puntuaciones por criterio")}">${grid.join("")}${axes.join("")}${polys.join("")}${labels.join("")}</svg>
+    <div class="radar-legend">${results.map((candidate, index) => `<span><i style="background:${plotColors[index]}"></i>${h(candidate.name)}</span>`).join("")}</div></div>`;
+}
+
+function shortlist(project, t) {
+  const leading = project.results.slice(0, 3);
+  return `<div class="shortlist-layout"><div><h2>${t("Interview shortlist", "Preselección de entrevistas")}</h2><p class="panel-description">${t("Top scores based on the weights in your scorecard.", "Las mejores puntuaciones según los pesos de tu evaluación.")}</p><ul class="shortlist-list">${leading.map((candidate, index) => `<li><button data-action="candidate" data-id="${h(candidate.id)}"><span class="position">${String(candidate.rank).padStart(2, "0")}</span>${avatar(candidate.name, index)}<strong>${h(candidate.name)}</strong><span class="candidate-score">${score(candidate.score)} <small>/ 5</small></span>${icon("chevron", 16)}</button></li>`).join("")}</ul></div>${radar(project.criteria, leading, t)}</div>`;
+}
+
+export function rankingTable(project, query, order, t) {
+  const results = project.results.filter(candidate => `${candidate.name} ${candidate.filename}`.toLowerCase().includes(query.toLowerCase().trim()));
+  if (order === "asc") results.reverse();
+  if (order === "name") results.sort((a, b) => a.name.localeCompare(b.name, project.language));
+  return results.length ? `<table class="ranking-table"><thead><tr><th>${t("Rank", "Posición")}</th><th>${t("Candidate", "Candidato")}</th><th>${t("Weighted score", "Puntuación ponderada")}</th><th><span class="sr-only">${t("Details", "Detalles")}</span></th></tr></thead>
+    <tbody>${results.map(candidate => `<tr><td>${candidate.rank}</td><td><span>${avatar(candidate.name, candidate.rank - 1)}${h(candidate.name)}</span></td><td><strong>${score(candidate.score)}</strong> <small>/ 5</small></td>
+    <td><button class="icon-button" data-action="candidate" data-id="${h(candidate.id)}" aria-label="${t("View", "Ver")} ${h(candidate.name)}">${icon("chevron", 18)}</button></td></tr>`).join("")}</tbody></table>` : `<p class="no-results">${t("No candidates match that search.", "No hay candidatos que coincidan con la búsqueda.")}</p>`;
+}
+
+function interview(project, t) {
+  return `<h2>${t("Interview guide", "Guía de entrevistas")}</h2><p class="panel-description">${t("Use scorecard strengths and gaps to prepare questions for your shortlist.", "Usa los puntos fuertes y las áreas por confirmar para preparar las entrevistas.")}</p>
+    <div class="guide-results">${project.results.slice(0, 3).map((candidate, index) => {
+      const notes = comparison(candidate, project.language);
+      return `<article><div class="candidate-title">${avatar(candidate.name, index)}<h3>${h(candidate.name)}</h3><strong>${score(candidate.score)} / 5</strong></div>
+        <h4>${t("Strengths", "Puntos fuertes")}</h4><p>${notes.strengths.length ? notes.strengths.map(item => `${h(item.name)} (${score(item.score)} / 5)`).join(" · ") : t("No matching evidence terms.", "No se encontraron términos de evidencia.")}</p>
+        <h4>${t("Explore further", "Áreas por confirmar")}</h4><p>${notes.gaps.length ? h(notes.gaps.flatMap(item => item.missing).join(", ")) : t("All scorecard terms were found. Verify scope and outcomes.", "Se encontraron todos los términos. Confirma el alcance y los resultados.")}</p>
+        <h4>${t("Questions to ask", "Preguntas para la entrevista")}</h4><ol>${notes.questions.map(question => `<li>${h(question)}</li>`).join("")}</ol>
+        <button class="button btn-text" data-action="candidate" data-id="${h(candidate.id)}">${t("See scorecard", "Ver evaluación")} ${icon("arrow", 16)}</button></article>`;
+    }).join("")}</div>`;
+}
+
+export function report(project, panel, query, order, isSample) {
+  const t = reportText(project.language);
+  const tabs = [t("Shortlist", "Preselección"), t("Full ranking", "Clasificación completa"), t("Interview guide", "Guía de entrevistas")];
+  const body = panel === 0 ? shortlist(project, t) : panel === 2 ? interview(project, t) : `<div class="report-tools"><div><h2>${t("Full ranking", "Clasificación completa")}</h2><p class="panel-description">${t("Open a candidate’s scorecard to review evidence and download the original resume.", "Abre la evaluación de un candidato para revisar la evidencia y descargar su currículum.")}</p></div><div class="ranking-filters"><label class="search-box">${icon("search", 17)}<input type="search" id="candidate-search" aria-label="${t("Search candidates", "Buscar candidatos")}" placeholder="${t("Search candidates", "Buscar candidatos")}" value="${h(query)}"></label><select id="candidate-order" aria-label="${t("Sort candidates", "Ordenar candidatos")}"><option value="desc" ${order === "desc" ? "selected" : ""}>${t("Highest score", "Mayor puntuación")}</option><option value="asc" ${order === "asc" ? "selected" : ""}>${t("Lowest score", "Menor puntuación")}</option><option value="name" ${order === "name" ? "selected" : ""}>${t("Name", "Nombre")}</option></select></div></div><div id="ranking-results">${rankingTable(project, query, order, t)}</div>`;
+  return shell(`<div lang="${h(project.language)}"><a class="breadcrumbs" href="#/workspace">${icon("back", 17)} ${t("All processes", "Todos los procesos")}</a>
+    <div class="workspace-heading compact"><div><p class="eyebrow"><span class="eyebrow-dot"></span> ${isSample ? "SAMPLE REPORT" : t("EVALUATION REPORT", "INFORME DE EVALUACIÓN")}</p><h1>${h(project.title)}</h1><p>${countLabel(project.results.length, t)} · ${project.criteria.length} ${t("criteria", "criterios")}</p></div>
+    <div class="report-actions">${isSample ? "" : `<button class="button btn-outline" data-action="confirm-revise">${icon("edit", 16)} ${t("Revise process", "Editar proceso")}</button>`}<button class="button btn-primary" data-action="download-csv">${icon("download", 17)} ${t("Export CSV", "Exportar CSV")}</button></div></div>
+    <div class="workspace-panel report-panel"><nav class="report-tabs" aria-label="${t("Report views", "Secciones del informe")}">${tabs.map((tab, index) => `<button data-action="report-tab" data-index="${index}" class="${panel === index ? "active" : ""}" aria-pressed="${panel === index}">${icon(["trophy", "list", "file"][index], 17)} ${tab}</button>`).join("")}</nav><section class="report-content">${body}</section></div>
+    <p class="info-line">${icon("check", 17)} ${t("Review the original resumes before making a hiring decision.", "Revisa los currículums originales antes de tomar una decisión.")}</p></div>`);
+}
+
+export function candidateDetails(project, candidate) {
+  const t = reportText(project.language);
+  return `<div lang="${h(project.language)}"><div class="modal-head"><div class="candidate-title">${avatar(candidate.name, candidate.rank - 1)}<div><p class="eyebrow">${t("CANDIDATE SCORECARD", "EVALUACIÓN DEL CANDIDATO")}</p><h2>${h(candidate.name)}</h2></div></div><button class="icon-button subtle" data-action="close-dialog" aria-label="${t("Close", "Cerrar")}">${icon("x", 21)}</button></div>
+    <div class="candidate-meta"><span>${pill(`${t("Rank", "Posición")} ${candidate.rank}`, "pill-green")} <strong>${score(candidate.score)} / 5</strong></span><button class="button btn-outline" data-action="download-resume" data-id="${h(candidate.id)}">${icon("download", 17)} ${t("Download resume", "Descargar currículum")}</button></div>
+    <ul class="dimension-list">${candidate.dimensions.map(dimension => `<li><div><h3>${h(dimension.name)}</h3><strong>${score(dimension.score)} / 5</strong></div><small>${dimension.weight}% ${t("weight", "de peso")}</small>
+      <p>${dimension.found.length ? `${t("Matched terms", "Términos encontrados")}: ${h(dimension.found.join(", "))}` : t("No matching evidence terms found.", "No se encontraron términos de evidencia.")}</p>
+      ${dimension.evidence.map(excerpt => `<blockquote>${h(excerpt)}</blockquote>`).join("")}</li>`).join("")}</ul></div>`;
+}
+
+export const messagePage = (title, message) => shell(`<section class="workspace-panel empty-state"><span class="empty-icon">${icon("folder", 25)}</span><h1>${h(title)}</h1><p>${h(message)}</p><a class="button btn-primary" href="#/workspace">Back to workspace ${icon("arrow", 16)}</a></section>`);
