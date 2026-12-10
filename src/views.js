@@ -79,7 +79,7 @@ function guideCards() {
 
 function header() {
   return `<header class="site-header"><div class="frame site-nav">
-    <a href="#/" aria-label="Fieldnote home">${brand()}</a>
+    <a href="#/about" aria-label="About Fieldnote">${brand()}</a>
     <button type="button" class="icon-button nav-toggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="site-navigation" data-action="menu">${icon("menu")}</button>
     <nav id="site-navigation" aria-label="Main navigation"><a href="#how-it-works">How it works</a><a href="#/example">Example report</a><a href="#/guides">Guides</a><a href="#faq">FAQ</a></nav>
     <a href="#/workspace" class="button btn-outline nav-cta">Open workspace ${icon("diagonal", 16)}</a>
@@ -87,7 +87,7 @@ function header() {
 }
 
 function footer() {
-  return `<footer class="site-footer"><div class="frame footer-row"><a href="#/" aria-label="Fieldnote home">${brand()}</a><nav aria-label="Footer navigation"><a href="#how-it-works">How it works</a><a href="#/guides">Guides</a><a href="#/privacy">Privacy</a><a href="#faq">FAQ</a></nav><span>Browser-based resume screening</span></div></footer>`;
+  return `<footer class="site-footer"><div class="frame footer-row"><a href="#/about" aria-label="About Fieldnote">${brand()}</a><nav aria-label="Footer navigation"><a href="#how-it-works">How it works</a><a href="#/guides">Guides</a><a href="#/privacy">Privacy</a><a href="#faq">FAQ</a></nav><span>Browser-based resume screening</span></div></footer>`;
 }
 
 export function landing(mode) {
@@ -105,7 +105,7 @@ export function landing(mode) {
           <p class="eyebrow"><span class="eyebrow-dot"></span> A RESUME SCREENING WORKSPACE</p>
           <h1>Find the signal<br> in <em>every resume.</em></h1>
           <p class="hero-description">Turn a stack of applications into a shortlist you can explain. Set your criteria, upload resumes, and see the evidence behind every score.</p>
-          <div class="hero-actions"><a href="#/workspace/new" class="button btn-primary">Start screening ${icon("arrow", 18)}</a><a href="#/example" class="button btn-text"><span class="play-icon">${icon("play", 12)}</span> See an example</a></div>
+          <div class="hero-actions"><a href="#/workspace/project/new" class="button btn-primary">Start screening ${icon("arrow", 18)}</a><a href="#/example" class="button btn-text"><span class="play-icon">${icon("play", 12)}</span> See an example</a></div>
           <p class="hero-note">${icon("lock", 15)} Your documents stay in your browser.</p>
         </div>
         <div class="hero-visual">
@@ -123,14 +123,14 @@ export function landing(mode) {
         <p class="eyebrow"><span class="eyebrow-dot"></span> THE WORKFLOW</p>
         <h2>From job posting<br>to <em>shortlist.</em></h2>
         <p class="section-copy">A consistent way to review resumes and decide who to talk to next.</p>
-        <a class="button btn-outline" href="#/workspace/new">Create a process ${icon("arrow", 16)}</a>
+        <a class="button btn-outline" href="#/workspace/project/new">Create a process ${icon("arrow", 16)}</a>
       </div><ol>${workflow.map(([symbol, title, text], index) => `<li><span class="workflow-icon">${icon(symbol)}</span><div><h3>${title}</h3><p>${text}</p></div><span class="step-index" aria-hidden="true">0${index + 1}</span></li>`).join("")}</ol></section>
       <section class="section example-section"><div class="frame example-layout"><div class="example-graphic" aria-hidden="true">
         <div class="example-sheet"><span class="tag">SAMPLE REPORT</span><div class="fake-heading">Top candidates</div>${exampleRanking.slice(0, 3).map((candidate, index) => `<div class="fake-row">${avatar(candidate.name, index)}<b>${candidate.name}</b><i></i><span>${candidate.score.toFixed(2)}</span></div>`).join("")}</div>
       </div><div><p class="eyebrow"><span class="eyebrow-dot"></span> THE RESULT</p><h2>See what put someone <em>on the list.</em></h2><p class="section-copy">Open a candidate’s scorecard, compare the top three side by side, and bring focused questions into the interview.</p><a class="button btn-outline" href="#/example">Explore the example report ${icon("diagonal", 16)}</a></div></div></section>
       <section class="frame section" id="guides"><div class="section-heading"><div><p class="eyebrow"><span class="eyebrow-dot"></span> FIELD NOTES</p><h2>Build a better <em>review.</em></h2></div><a class="button btn-text" href="#/guides">All guides ${icon("arrow", 16)}</a></div><div class="guide-grid">${guideCards()}</div></section>
       <section id="faq" class="section faq-section"><div class="frame faq-layout"><div><p class="eyebrow"><span class="eyebrow-dot"></span> QUESTIONS</p><h2>Before you <em>start.</em></h2></div><div class="faq-items">${faq.map(([question, answer]) => `<details><summary>${question}${icon("plus", 18)}</summary><p>${answer}</p></details>`).join("")}</div></div></section>
-      <section class="frame final-cta"><div><h2>Your next shortlist starts here.</h2><p>Create a process and start with a job posting.</p></div><a class="button btn-lime" href="#/workspace/new">Start screening ${icon("arrow", 17)}</a></section>
+      <section class="frame final-cta"><div><h2>Your next shortlist starts here.</h2><p>Create a project and add the roles you screen for.</p></div><a class="button btn-lime" href="#/workspace/project/new">Start screening ${icon("arrow", 17)}</a></section>
     </main>${footer()}`;
 }
 

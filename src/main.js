@@ -3,17 +3,19 @@ import "@fontsource-variable/fraunces";
 import "@fontsource-variable/fraunces/wght-italic.css";
 import "./style.css";
 import {
-  MAX_CRITERIA, MAX_RESUMES, candidateName, evaluate, generateCriteria, guessLanguage, rankingCsv,
+  MAX_CRITERIA, MAX_RESUMES, candidateName, evaluate, generateCriteria, guessLanguage, normalize, rankingCsv,
   sampleCriteria, sampleResumes, sampleRole, validateCriteria, validateFile, weightTotal,
 } from "./screening.js";
 import { createFileReader } from "./files.js";
+import { GOOGLE_PRODUCTS, projectPath, rolePath, validateProject } from "./hiring.js";
+import { dashboard, projectForm, projectOverview, roleOverview } from "./hiring-view.js";
 import * as db from "./storage.js";
 import { contentPage, escapeHtml as h, exampleRanking, landing, reportText, samplePreview } from "./views.js";
-import { candidateDetails, dashboard, messagePage, rankingTable, report, wizard } from "./workspace-view.js";
+import { candidateDetails, messagePage, rankingTable, report, wizard } from "./workspace-view.js";
 
 const root = document.querySelector("#app");
 const example = { ...sampleRole, criteria: sampleCriteria, results: exampleRanking };
-const state = { page: "", token: 0, project: null, busy: false, transitioning: false, progress: "", uploadNotice: [], preview: 0, panel: 0, query: "", order: "desc" };
+const state = { page: "", token: 0, project: null, scope: null, editingProject: null, busy: false, transitioning: false, progress: "", uploadNotice: [], preview: 0, panel: 0, query: "", order: "desc" };
 let saveTimer;
 let saveQueue = Promise.resolve();
 let toast;
@@ -24,11 +26,13 @@ const show = (markup) => { root.innerHTML = markup; };
 const sortProjects = (projects) => projects.sort((a, b) => b.updatedAt - a.updatedAt);
 
 function renderWizard() {
-  show(wizard(state.project, state.busy, state.progress, state.uploadNotice));
+  show(wizard(state.project, state.busy, state.progress, state.uploadNotice, {
+    scope: state.scope, isRoleSetup: state.project.roleSetup,
+  }));
 }
 
 function renderReport() {
-  show(report(state.project, state.panel, state.query, state.order, state.page === "example"));
+  show(report(state.project, state.panel, state.query, state.order, state.page === "example", state.scope));
 }
 
 function scrollToAnchor(behavior = "auto") {
@@ -40,49 +44,136 @@ function scrollToAnchor(behavior = "auto") {
 }
 
 function freshProject() {
+  const now = Date.now();
   return {
     id: crypto.randomUUID(), title: "", description: "", language: "en", outputLanguage: "auto",
-    criteria: [], resumes: [], step: 0, results: null, updatedAt: Date.now(),
+    criteria: [], resumes: [], step: 0, results: null, createdAt: now, updatedAt: now,
   };
+}
+
+function roleScope(project, role) {
+  return {
+    project, role,
+    backPath: role ? rolePath(project.id, role.id) : projectPath(project.id),
+    backLabel: role ? `Back to ${role.title}` : `Back to ${project.name}`,
+  };
+}
+
+function missing(title, detail) {
+  state.page = "missing";
+  show(messagePage(title, detail));
+}
+
+async function openHiringRoute([id, section, roleId, action], token) {
+  if (id === "new") {
+    state.page = "project-form";
+    show(projectForm(null));
+    return;
+  }
+  const project = id && await db.getHiringProject(id);
+  if (token !== state.token) return;
+  if (!project) {
+    missing("Project unavailable", "Open the workspace to find your saved projects.");
+    return;
+  }
+  if (section === "edit") {
+    state.page = "project-form";
+    state.editingProject = project;
+    show(projectForm(project));
+    return;
+  }
+  if (!section) {
+    const roles = await db.getRoles(project.id);
+    if (token !== state.token) return;
+    state.page = "hiring-project";
+    show(projectOverview(project, roles.sort((a, b) => a.title.localeCompare(b.title))));
+    return;
+  }
+  if (section !== "role" || !roleId) {
+    missing("Page unavailable", "Open your hiring project to find its roles.");
+    return;
+  }
+  const role = roleId !== "new" ? await db.getRole(roleId) : null;
+  if (token !== state.token) return;
+  if (roleId !== "new" && role?.hiringProjectId !== project.id) {
+    missing("Role unavailable", "Open your hiring project to find its roles.");
+    return;
+  }
+  const scope = roleScope(project, role);
+  if (roleId === "new" || action === "edit") {
+    state.page = "wizard";
+    state.scope = scope;
+    state.project = { ...freshProject(), ...role, roleSetup: true };
+    renderWizard();
+  } else if (action === "screen") {
+    const { title, description, language, outputLanguage, criteria, criteriaSource } = role;
+    state.page = "wizard";
+    state.scope = scope;
+    state.project = {
+      ...freshProject(), title, description, language, outputLanguage, criteria, criteriaSource,
+      roleId: role.id, hiringProjectId: project.id, step: 2,
+    };
+    renderWizard();
+  } else if (!action) {
+    const batches = await db.getRoleScreenings(role.id);
+    if (token !== state.token) return;
+    state.page = "role";
+    show(roleOverview(project, role, sortProjects(batches)));
+  } else {
+    missing("Page unavailable", "Open your hiring project to find its roles.");
+  }
+}
+
+async function openScreening(id, view, token) {
+  const project = id === "new" ? freshProject() : await db.getProject(id);
+  if (token !== state.token) return;
+  if (!project) {
+    missing("Process unavailable", "It may have been deleted or created in a different browser.");
+    return;
+  }
+  if (project.roleId) {
+    const [hiringProject, role] = await Promise.all([
+      db.getHiringProject(project.hiringProjectId), db.getRole(project.roleId),
+    ]);
+    if (token !== state.token) return;
+    if (hiringProject && role) state.scope = roleScope(hiringProject, role);
+  }
+  state.project = project;
+  if (project.results) {
+    state.page = "report";
+    if (view !== "report") history.replaceState(null, "", `#/workspace/${project.id}/report`);
+    renderReport();
+  } else {
+    state.page = "wizard";
+    if (view === "report") history.replaceState(null, "", `#/workspace/${project.id}`);
+    renderWizard();
+  }
 }
 
 async function route() {
   flushAutosave();
-  const [page, id, view] = readHash();
-  if (!page && state.page === "home") {
+  const hasAnchor = location.hash.length > 1 && !location.hash.startsWith("#/");
+  const [page = hasAnchor ? "about" : "workspace", id, ...rest] = readHash();
+  if (page === "about" && state.page === "home") {
     if (!scrollToAnchor("smooth")) window.scrollTo(0, 0);
     return;
   }
   const token = ++state.token;
-  Object.assign(state, { project: null, busy: false, transitioning: false, progress: "", uploadNotice: [], panel: 0, query: "", order: "desc" });
+  Object.assign(state, { project: null, scope: null, editingProject: null, busy: false, transitioning: false, progress: "", uploadNotice: [], panel: 0, query: "", order: "desc" });
   try {
     if (page === "workspace") {
       document.title = "Hiring workspace — Fieldnote";
+      await saveQueue.catch(() => {});
+      if (token !== state.token) return;
       if (!id) {
+        const [projects, roles, screenings] = await Promise.all([db.getHiringProjects(), db.getAllRoles(), db.getProjects()]);
+        if (token !== state.token) return;
         state.page = "dashboard";
-        await saveQueue.catch(() => {});
-        const projects = await db.getProjects();
-        if (token !== state.token) return;
-        show(dashboard(sortProjects(projects)));
+        show(dashboard(sortProjects(projects), roles, sortProjects(screenings.filter(batch => !batch.roleId))));
+      } else if (id === "project") {
+        await openHiringRoute(rest, token);
       } else {
-        await saveQueue.catch(() => {});
-        const project = id === "new" ? freshProject() : await db.getProject(id);
-        if (token !== state.token) return;
-        if (!project) {
-          state.page = "missing";
-          show(messagePage("Process unavailable", "It may have been deleted or created in a different browser."));
-        } else {
-          state.project = project;
-          if (project.results) {
-            state.page = "report";
-            if (view !== "report") history.replaceState(null, "", `#/workspace/${project.id}/report`);
-            renderReport();
-          } else {
-            state.page = "wizard";
-            if (view === "report") history.replaceState(null, "", `#/workspace/${project.id}`);
-            renderWizard();
-          }
-        }
+        await openScreening(id, rest[0], token);
       }
     } else if (page === "example") {
       state.page = "example";
@@ -93,14 +184,14 @@ async function route() {
       state.page = page;
       document.title = page === "privacy" ? "Privacy — Fieldnote" : "Hiring guides — Fieldnote";
       show(contentPage(page, id));
-    } else if (!page) {
+    } else if (page === "about") {
       state.page = "home";
       document.title = "Fieldnote — Find the signal in every resume";
       show(landing(state.preview));
     } else {
-      state.page = "missing";
-      show(messagePage("Page unavailable", "Open the workspace to find your processes."));
+      missing("Page unavailable", "Open the workspace to find your processes.");
     }
+    if (token !== state.token) return;
     if (!scrollToAnchor()) window.scrollTo(0, 0);
   } catch (error) {
     if (token !== state.token) return;
@@ -111,13 +202,14 @@ async function route() {
 }
 
 function persist(project, files = [], removed = []) {
+  if (project.roleSetup) return Promise.resolve();
   clearTimeout(saveTimer);
   saveTimer = undefined;
   project.updatedAt = Date.now();
   const snapshot = structuredClone(project);
   saveQueue = saveQueue.catch(() => {}).then(() => db.saveProject(snapshot, files, removed));
   return saveQueue.then(() => {
-    if (isCurrent(project) && location.hash === "#/workspace/new") {
+    if (isCurrent(project) && (location.hash === "#/workspace/new" || location.hash.endsWith("/screen"))) {
       history.replaceState(null, "", `#/workspace/${project.id}`);
     }
   });
@@ -140,6 +232,7 @@ function flushAutosave() {
 }
 
 function scheduleSave(project) {
+  if (project.roleSetup) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => persist(project).catch(saveError), 250);
 }
@@ -199,6 +292,32 @@ async function navigateStep(project, step) {
   document.querySelector(".wizard-panel h2")?.scrollIntoView({ block: "nearest" });
 }
 
+function suggestCriteria(project) {
+  project.criteria = project.description === sampleRole.description && project.language === "en"
+    ? structuredClone(sampleCriteria) : generateCriteria(project.description, project.language);
+  project.criteriaSource = project.description;
+}
+
+async function saveConfiguredRole(project) {
+  const { project: hiringProject } = state.scope;
+  const { id, title, description, criteria, criteriaSource, language, outputLanguage } = project;
+  state.transitioning = true;
+  const button = document.querySelector("#wizard-form button[type=submit]");
+  button.disabled = true;
+  try {
+    await db.saveRole({
+      id, title, description, criteria, criteriaSource, language, outputLanguage,
+      nameKey: normalize(title), hiringProjectId: hiringProject.id, updatedAt: Date.now(),
+    });
+    if (isCurrent(project)) location.hash = rolePath(hiringProject.id, id);
+  } catch (error) {
+    if (!isCurrent(project)) return;
+    state.transitioning = false;
+    button.disabled = false;
+    formMessage(error.name === "ConstraintError" ? "A role with this name already exists in the project." : "The role could not be saved. Check browser storage and try again.");
+  }
+}
+
 async function nextStep() {
   const project = state.project;
   if (state.busy || state.transitioning || state.page !== "wizard") return;
@@ -207,22 +326,20 @@ async function nextStep() {
     if (project.step === 0) {
       project.title = project.title.trim();
       project.description = project.description.trim();
-      if (!project.title || project.description.length < 20) {
+      if (!normalize(project.title) || project.title.length > 100 || project.description.length < 20 || project.description.length > 30000) {
         formMessage("Enter a role name and a job description of at least 20 characters.");
         document.querySelector(project.title ? "[name=description]" : "[name=title]")?.focus();
         return;
       }
       const language = project.outputLanguage === "auto" ? guessLanguage(project.description) : project.outputLanguage;
-      if (!project.criteria.length || project.criteriaSource !== project.description || project.language !== language) {
-        project.criteria = project.description === sampleRole.description && language === "en"
-          ? structuredClone(sampleCriteria) : generateCriteria(project.description, language);
-        project.criteriaSource = project.description;
-      }
+      const postingChanged = project.criteriaSource !== project.description || project.language !== language;
       project.language = language;
+      if (!project.criteria.length || (!project.roleSetup && postingChanged)) suggestCriteria(project);
     }
     if (project.step >= 1) {
       const errors = validateCriteria(project.criteria, "en");
       if (errors) { formMessage(errors); return; }
+      if (project.roleSetup) { await saveConfiguredRole(project); return; }
     }
     if (project.step >= 2) {
       if (!project.resumes.length) { formMessage("Add at least one resume before continuing."); return; }
@@ -276,7 +393,7 @@ async function acceptFiles(fileList, kind) {
       const text = await reader.read(files[0], project.outputLanguage === "en" ? "en" : "es");
       if (text.length > 30000) throw new Error("Use a job posting with up to 30,000 characters.");
       project.description = text;
-      if (!project.title.trim()) project.title = candidateName(files[0].name).slice(0, 100);
+      if (!project.roleSetup && !project.title.trim()) project.title = candidateName(files[0].name).slice(0, 100);
       await persist(project);
     } else {
       const saved = [];
@@ -326,6 +443,37 @@ async function acceptFiles(fileList, kind) {
   }
 }
 
+async function submitProjectForm(form) {
+  if (state.page !== "project-form" || state.transitioning) return;
+  const data = new FormData(form);
+  const name = String(data.get("projectName")).trim();
+  const custom = String(data.get("customProduct")).trim();
+  const selection = GOOGLE_PRODUCTS.filter(product => data.getAll("products").includes(product));
+  const other = GOOGLE_PRODUCTS.find(product => normalize(product) === normalize(custom)) ?? custom;
+  const products = [...new Set(other ? [...selection, other] : selection)];
+  const issue = validateProject(name, products);
+  if (issue) {
+    formMessage(issue);
+    (name ? form.elements.namedItem("customProduct") : form.elements.namedItem("projectName")).focus();
+    return;
+  }
+  formMessage("");
+  const token = state.token;
+  const id = state.editingProject?.id ?? crypto.randomUUID();
+  const button = form.querySelector("button[type=submit]");
+  state.transitioning = true;
+  button.disabled = true;
+  try {
+    await db.saveHiringProject({ id, name, products, updatedAt: Date.now() });
+    if (token === state.token) location.hash = projectPath(id);
+  } catch (error) {
+    if (token !== state.token) return;
+    state.transitioning = false;
+    button.disabled = false;
+    saveError();
+  }
+}
+
 root.addEventListener("input", (event) => {
   const input = event.target;
   if (input.id === "candidate-search") {
@@ -372,7 +520,10 @@ root.addEventListener("change", event => {
   if (input.id === "candidate-order") { state.order = input.value; updateRanking(); }
 });
 root.addEventListener("submit", event => {
-  if (event.target.id === "wizard-form") {
+  if (event.target.id === "project-form") {
+    event.preventDefault();
+    submitProjectForm(event.target);
+  } else if (event.target.id === "wizard-form") {
     event.preventDefault();
     nextStep();
   }
@@ -429,6 +580,13 @@ root.addEventListener("click", async event => {
         await persist(project);
         if (isCurrent(project)) renderWizard();
         break;
+      case "suggest-criteria":
+        confirmDialog("Replace these criteria?", "Fieldnote will suggest a fresh scorecard from the current job description.", "regenerate-scorecard", project.id, "Replace criteria");
+        break;
+      case "regenerate-scorecard":
+        suggestCriteria(project);
+        renderWizard();
+        break;
       case "add-criterion":
       case "remove-criterion":
         if (action === "add-criterion" && project.criteria.length < MAX_CRITERIA) {
@@ -483,23 +641,31 @@ root.addEventListener("click", async event => {
         break;
       }
       case "confirm-delete":
-        confirmDialog("Delete this process?", "Its scorecard, uploaded originals, and ranking will be removed from this browser.", "delete", id, "Delete process");
+        if (state.page === "role") {
+          confirmDialog("Delete this batch?", "Its uploaded resumes and ranking will be removed from this browser. The role’s saved scorecard stays available.", "delete", id, "Delete batch");
+        } else {
+          confirmDialog("Delete this process?", "Its scorecard, uploaded originals, and ranking will be removed from this browser.", "delete", id, "Delete process");
+        }
         break;
       case "delete":
         button.disabled = true;
         await saveQueue.catch(() => {});
         await db.deleteProject(id);
         await route();
-        notice("Process deleted.");
+        notice(state.page === "role" ? "Batch deleted." : "Process deleted.");
         break;
       case "confirm-revise":
-        confirmDialog("Revise this process?", "This clears the current report and reopens the saved job posting, scorecard, and resumes.", "revise", project.id, "Revise process");
+        if (project.roleId) {
+          confirmDialog("Revise this batch?", "This clears the batch report and reopens its resumes. The batch keeps the scorecard it started with.", "revise", project.id, "Revise batch");
+        } else {
+          confirmDialog("Revise this process?", "This clears the current report and reopens the saved job posting, scorecard, and resumes.", "revise", project.id, "Revise process");
+        }
         break;
       case "revise": {
         button.disabled = true;
         const results = project.results;
         project.results = null;
-        project.step = 0;
+        project.step = project.roleId ? 2 : 0;
         try { await persist(project); }
         catch (error) { project.results = results; throw error; }
         location.hash = `#/workspace/${project.id}`;

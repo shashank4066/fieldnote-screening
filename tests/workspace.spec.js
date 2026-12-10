@@ -36,7 +36,7 @@ async function imageFixture(page, mimeType, secondLine) {
 test("landing navigation, interactive preview, guides, privacy and FAQ", async ({ page }) => {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto("/");
+  await page.goto("/#/about");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Find the signal\s+in every resume/);
   await page.getByRole("button", { name: "Full ranking" }).click();
   await expect(page.locator(".preview-row")).toHaveCount(4);
@@ -217,7 +217,7 @@ test("accepts 400 resumes and skips the 401st file", async ({ page }) => {
 
 test("supports mobile navigation and drag-and-drop without horizontal overflow", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/#/about");
   await page.setViewportSize({ width: 320, height: 720 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -225,6 +225,8 @@ test("supports mobile navigation and drag-and-drop without horizontal overflow",
   await expect(page.getByRole("link", { name: "Example report", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.getByRole("link", { name: "Start screening" }).first().click();
+  await expect(page.getByRole("heading", { name: "New process" })).toBeVisible();
+  await page.goto("/#/workspace/new");
   await page.getByRole("button", { name: "Try a sample posting" }).click();
   await page.getByRole("button", { name: "Continue to scorecard" }).click();
   await page.getByRole("button", { name: "Continue to resumes" }).click();

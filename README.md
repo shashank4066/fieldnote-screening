@@ -1,6 +1,6 @@
 # Fieldnote
 
-Fieldnote is an independent, browser-local resume screening workspace. Add a job posting, adjust a weighted scorecard, upload up to 400 resumes, and review the ranked candidates, evidence, and interview guide. The built-in example works without entering any data.
+Fieldnote is an independent, browser-local resume screening workspace. Choose **New process** to make a hiring project for Google Gemini, Google Chrome, both, or another product. Add roles such as Rater, Writer, or Reviewer and save a job description and weighted scorecard for each. Then use **Screen resumes** to upload up to 400 candidates per batch and review their ranking, evidence, and interview guide.
 
 ## Run locally
 
@@ -25,7 +25,7 @@ To run the browser suite in an installed Microsoft Edge, set `FIELDNOTE_BROWSER=
 
 - Fieldnote reads PDF, DOCX, Word 97–2003 DOC, TXT, JPG, JPEG, and PNG. It uses OCR for scanned PDF pages and images. OCR quality depends on the source image.
 - Fieldnote scores evidence-term coverage from 0 to 5 per criterion and calculates an overall weighted score. The report shows matching terms and excerpts, and provides access to the original resume. Reviewers make the hiring decision.
-- IndexedDB stores drafts, original files, and reports in the current browser profile. Deleting a process also removes its originals. Reports can be exported as CSV.
+- IndexedDB stores projects, role scorecards, drafts, original files, and reports in the current browser profile. New screening batches reuse their role's scorecard. Each batch keeps the scorecard it started with, so edits apply to future batches. Earlier standalone drafts and reports appear under **Previous screenings**. Deleting a batch also removes its originals. Reports can be exported as CSV.
 - English and Spanish reports, ranking search and sort, top-three comparison, interview prompts, and draft revision are available in the workspace. The workspace does not require a Fieldnote account. Cloud sync, payment processing, and external notifications are outside this implementation.
 
 ## Reference evidence
