@@ -2,7 +2,11 @@
 
 Fieldnote is an independent, browser-local resume screening workspace. Choose **New process** to make a hiring project for Google Gemini, Google Chrome, both, or another product. Add roles such as Rater, Writer, or Reviewer and save a job description and weighted scorecard for each. Then use **Screen resumes** to upload up to 400 candidates per batch and review their ranking, evidence, and interview guide.
 
-## Run locally
+## Use Fieldnote
+
+[Open Fieldnote on GitHub Pages](https://shashank4066.github.io/fieldnote-screening/). The hosted app runs directly in a browser.
+
+## Development
 
 Requires Node.js 22.13 or later and npm. Tests use an installed Chrome browser by default.
 
@@ -20,6 +24,8 @@ npm run build
 ```
 
 To run the browser suite in an installed Microsoft Edge, set `FIELDNOTE_BROWSER=msedge`.
+
+For the GitHub Pages deployment, build with `npm run build -- --base=/fieldnote-screening/` and publish the contents of `dist/` to the root of the `gh-pages` branch alongside an empty `.nojekyll` file.
 
 ## Behavior
 

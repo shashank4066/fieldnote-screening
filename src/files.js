@@ -7,7 +7,7 @@ async function recognize(image, language, workers) {
       import("tesseract.js"), import("tesseract.js/dist/worker.min.js?url"),
       import("tesseract.js-core/tesseract-core-lstm.wasm.js?url"),
     ]).then(([{ createWorker }, { default: workerPath }, { default: corePath }]) => createWorker(key, 1, {
-      workerPath, corePath, langPath: new URL("/ocr", location.href).href, workerBlobURL: false,
+      workerPath, corePath, langPath: new URL(`${import.meta.env.BASE_URL}ocr`, location.href).href, workerBlobURL: false,
     }));
     workers.set(key, pending);
   }
