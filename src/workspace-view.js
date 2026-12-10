@@ -6,11 +6,15 @@ const stepIcons = ["file", "sliders", "upload", "check"];
 const score = (value) => Number(value).toFixed(2);
 const countLabel = (count, t) => `${count} ${count === 1 ? t("resume", "currículum") : t("resumes", "currículums")}`;
 
-export function shell(content) {
-  return `<a class="skip-link" href="#workspace-main">Skip to content</a>
-    <header class="app-header"><div class="frame"><a href="#/workspace" aria-label="Fieldnote home">${brand()}</a><nav aria-label="Workspace navigation"><a href="#/workspace">${icon("grid", 17)} <span>Workspace</span></a><a href="#/example">${icon("chart", 18)} <span>Example</span></a></nav><span class="local-label">${icon("lock", 15)} Local workspace</span></div></header>
-    <main id="workspace-main" class="frame workspace-main">${content}</main>
-    <dialog id="modal" class="modal"><div id="modal-content"></div></dialog><div class="toast-area" id="toast-area" role="status" aria-live="polite"></div>`;
+export function shell(content, isExample = false) {
+  return `<div class="app-layout"><a class="skip-link" href="#workspace-main">Skip to content</a>
+    <header class="app-sidebar">
+      <a class="sidebar-brand" href="#/workspace" aria-label="Fieldnote home">${brand()}</a>
+      <nav aria-label="Workspace navigation"><a href="#/workspace" ${isExample ? "" : 'aria-current="location"'}>${icon("folder", 18)} <span>Workspace</span></a><a href="#/example" ${isExample ? 'aria-current="location"' : ""}>${icon("chart", 18)} <span>Example</span></a></nav>
+      <div class="sidebar-footer"><a href="#/privacy" aria-label="Privacy">${icon("lock", 16)} <span>Privacy</span></a><span class="local-label">Files stay in this browser</span></div>
+    </header>
+    <main id="workspace-main" class="workspace-main">${content}</main>
+    <dialog id="modal" class="modal"><div id="modal-content"></div></dialog><div class="toast-area" id="toast-area" role="status" aria-live="polite"></div></div>`;
 }
 
 export function screeningList(screenings, title, forRole = false) {
@@ -19,20 +23,20 @@ export function screeningList(screenings, title, forRole = false) {
       const date = new Date(batch.createdAt ?? batch.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
       const label = forRole ? `Screening · ${date}` : batch.title || "Untitled process";
       const href = `#/workspace/${h(batch.id)}${batch.results ? "/report" : ""}`;
-      return `<div class="process-row"><span class="process-icon">${icon("file")}</span><div class="process-name"><a href="${href}">${h(label)}</a><small>${batch.resumes.length} ${batch.resumes.length === 1 ? "resume" : "resumes"}${forRole ? "" : ` · ${h(date)}`}</small></div>${pill(batch.results ? "Complete" : "Draft", batch.results ? "pill-green" : "")}
-      <a class="button btn-text process-open" href="${href}" aria-label="Open ${h(label)}">${icon("arrow", 19)}</a><button class="icon-button subtle" data-action="confirm-delete" data-id="${h(batch.id)}" aria-label="Delete ${h(label)}">${icon("trash", 17)}</button></div>`;
+      return `<div class="process-row"><span class="process-icon">${icon("file", 18)}</span><div class="process-name"><a href="${href}">${h(label)}</a><small>${batch.resumes.length} ${batch.resumes.length === 1 ? "resume" : "resumes"}${forRole ? "" : ` · ${h(date)}`}</small></div>${pill(batch.results ? "Complete" : "Draft", batch.results ? "pill-green" : "")}
+      <button class="icon-button subtle" data-action="confirm-delete" data-id="${h(batch.id)}" aria-label="Delete ${h(label)}">${icon("trash", 17)}</button></div>`;
     }).join("")}
     ${screenings.length ? "" : `<p class="screening-empty">No batches yet. Start a screening when you have resumes for this role.</p>`}</section>`;
 }
 
 function uploadBox(id, multiple, title, busy) {
-  return `<div class="dropzone" data-drop="${id}"><span class="drop-icon">${icon("upload", 22)}</span><label for="${id}">${title}</label>
-    <p>Drag and drop or <span>browse files</span></p><small>PDF, DOCX, DOC, TXT, JPG, PNG · 15 MB per file</small>
+  return `<div class="dropzone ${multiple ? "" : "dropzone-compact"}" data-drop="${id}"><span class="drop-icon">${icon("upload", 20)}</span><div><label for="${id}">${title}</label>
+    <p>Drag and drop or <span>browse files</span></p><small>PDF, DOCX, DOC, TXT, JPG, PNG · 15 MB per file</small></div>
     <input type="file" id="${id}" name="${id}" accept="${SUPPORTED_FILES}" ${multiple ? "multiple" : ""} ${busy ? "disabled" : ""}></div>`;
 }
 
 function posting(project, busy, isRoleSetup) {
-  return `<h2>${isRoleSetup ? "Set up the role" : "Start with the job posting"}</h2><p class="panel-description">${isRoleSetup ? "Name the role and enter the job description once. Future screenings for this role will reuse it." : "Give the role a name and add the job description to suggest a scorecard."}</p>
+  return `${isRoleSetup ? "" : "<h2>Start with the job posting</h2>"}<p class="panel-description">${isRoleSetup ? "Save the job description once. Each new batch will use this role’s scorecard." : "Give the role a name and add the job description to suggest a scorecard."}</p>
     <label class="field">Role name<input name="title" maxlength="100" placeholder="${isRoleSetup ? "e.g. Rater, Writer, Reviewer, Lead" : "e.g. Product Designer"}" value="${h(project.title)}" required ${busy ? "disabled" : ""}></label>
     <div class="field"><label for="job-description">Job description</label><textarea id="job-description" name="description" maxlength="30000" rows="7" placeholder="Paste the responsibilities, required skills, and outcomes for this role." required ${busy ? "disabled" : ""}>${h(project.description)}</textarea></div>
     ${uploadBox("job-file", false, "Upload a job posting", busy)}
@@ -78,8 +82,8 @@ export function wizard(project, busy, progress, uploadNotice, context) {
   const panel = [() => posting(project, busy, isRoleSetup), () => scorecard(project, isRoleSetup), () => resumes(project, busy, uploadNotice), () => review(project)][step]();
   const heading = isRoleSetup ? scope.role ? "Edit role" : "Add a role" : project.title || "New process";
   return shell(`<a class="breadcrumbs" href="${h(scope?.backPath ?? "#/workspace")}">${icon("back", 17)} ${h(scope?.backLabel ?? "All processes")}</a>
-    <div class="workspace-heading compact"><div><p class="eyebrow"><span class="eyebrow-dot"></span> ${isRoleSetup ? "ROLE SETUP" : project.roleId ? "ROLE SCREENING" : "HIRING PROCESS"}</p><h1>${h(heading)}</h1>${scope ? `<p>${h(scope.project.name)} · ${h(scope.project.products.join(" + "))}</p>` : ""}</div>${isRoleSetup ? "" : pill("Draft")}</div>
-    <div class="wizard-layout"><aside><ol class="wizard-steps">${stepList.map((item, position) => { const index = firstStep + position; return `<li class="${index === step ? "current" : index < step ? "done" : ""}"><button type="button" data-action="step-to" data-step="${index}" ${index === step ? 'aria-current="step"' : ""} ${index >= step || busy ? "disabled" : ""}><span>${icon(index < step ? "check" : stepIcons[index], 17)}</span><span>${item}</span></button></li>`; }).join("")}</ol></aside>
+    <div class="workspace-heading compact"><div><h1>${h(heading)}</h1>${scope ? `<p>${h(scope.project.name)} · ${h(scope.project.products.join(" + "))}</p>` : ""}</div>${isRoleSetup ? "" : pill("Draft")}</div>
+    <div class="wizard-layout"><nav aria-label="Screening steps"><ol class="wizard-steps">${stepList.map((item, position) => { const index = firstStep + position; return `<li class="${index === step ? "current" : index < step ? "done" : ""}"><button type="button" data-action="step-to" data-step="${index}" ${index === step ? 'aria-current="step"' : ""} ${index >= step || busy ? "disabled" : ""}><span>${icon(index < step ? "check" : stepIcons[index], 15)}</span><span>${item}</span></button></li>`; }).join("")}</ol></nav>
       <form class="workspace-panel wizard-panel" id="wizard-form" novalidate>${project.roleId ? `<p class="role-scorecard-note">${icon("sliders", 16)} Using the saved ${h(project.title)} scorecard.</p>` : ""}${panel}
        <p class="form-message" id="form-message" role="alert" hidden></p>
        <p class="progress-message" id="progress-message" role="status" ${progress ? "" : "hidden"}>${h(progress)}</p>
@@ -87,25 +91,28 @@ export function wizard(project, busy, progress, uploadNotice, context) {
       </form></div>`);
 }
 
-const plotColors = ["#286650", "#8561a1", "#bd662f"];
+const plotColors = ["#335f7d", "#9d5038", "#63734f"];
 function radar(criteria, results, t) {
   if (criteria.length < 3) return "";
-  const radius = 97;
-  const center = [175, 131];
+  const radius = 91;
+  const center = [210, 130];
   const point = (index, factor) => {
     const angle = Math.PI * 2 * index / criteria.length - Math.PI / 2;
     return [center[0] + Math.cos(angle) * radius * factor, center[1] + Math.sin(angle) * radius * factor];
   };
   const points = (getFactor) => criteria.map((_, index) => point(index, getFactor(index)).map(num => num.toFixed(1)).join(",")).join(" ");
-  const grid = [0.2, 0.4, 0.6, 0.8, 1].map(level => `<polygon points="${points(() => level)}" fill="none" stroke="#dce6df"/>`);
-  const axes = criteria.map((_, index) => { const [x, y] = point(index, 1); return `<line x1="${center[0]}" y1="${center[1]}" x2="${x}" y2="${y}" stroke="#dce6df"/>`; });
+  const grid = [0.2, 0.4, 0.6, 0.8, 1].map(level => `<polygon points="${points(() => level)}" fill="none" stroke="#dcdcd6"/>`);
+  const axes = criteria.map((_, index) => { const [x, y] = point(index, 1); return `<line x1="${center[0]}" y1="${center[1]}" x2="${x}" y2="${y}" stroke="#dcdcd6"/>`; });
   const polys = results.map((result, index) => `<polygon points="${points(dimension => result.dimensions[dimension].score / 5)}" fill="${plotColors[index]}" fill-opacity=".12" stroke="${plotColors[index]}" stroke-width="2.5" stroke-linejoin="round"/>`);
   const labels = criteria.map((criterion, index) => {
-    const [x, y] = point(index, 1.16);
-    const name = criterion.name.length > 21 ? criterion.name.slice(0, 19) + "…" : criterion.name;
-    return `<text x="${x}" y="${y + 4}" text-anchor="middle" fill="#39483e" stroke="#f4f8f2" stroke-width="4" paint-order="stroke" stroke-linejoin="round" font-size="10.5"><title>${h(criterion.name)}</title>${h(name)}</text>`;
+    const [x, y] = point(index, 1.15);
+    const offset = x - center[0];
+    const anchor = offset > 48 ? "start" : offset < -48 ? "end" : "middle";
+    const label = Array.from(criterion.name);
+    const name = label.length > 17 ? label.slice(0, 16).join("") + "…" : criterion.name;
+    return `<text x="${x}" y="${y + 4}" text-anchor="${anchor}" fill="#434954" stroke="#fbfaf8" stroke-width="4" paint-order="stroke" stroke-linejoin="round" font-size="10.5"><title>${h(criterion.name)}</title>${h(name)}</text>`;
   });
-  return `<div class="radar"><svg viewBox="0 0 350 263" role="img" aria-label="${t("Candidate scores compared by criterion", "Comparación de puntuaciones por criterio")}">${grid.join("")}${axes.join("")}${polys.join("")}${labels.join("")}</svg>
+  return `<div class="radar"><svg viewBox="0 0 420 263" role="img" aria-label="${t("Candidate scores compared by criterion", "Comparación de puntuaciones por criterio")}">${grid.join("")}${axes.join("")}${polys.join("")}${labels.join("")}</svg>
     <div class="radar-legend">${results.map((candidate, index) => `<span><i style="background:${plotColors[index]}"></i>${h(candidate.name)}</span>`).join("")}</div></div>`;
 }
 
@@ -140,10 +147,10 @@ export function report(project, panel, query, order, isSample, scope) {
   const tabs = [t("Shortlist", "Preselección"), t("Full ranking", "Clasificación completa"), t("Interview guide", "Guía de entrevistas")];
   const body = panel === 0 ? shortlist(project, t) : panel === 2 ? interview(project, t) : `<div class="report-tools"><div><h2>${t("Full ranking", "Clasificación completa")}</h2><p class="panel-description">${t("Open a candidate’s scorecard to review evidence and download the original resume.", "Abre la evaluación de un candidato para revisar la evidencia y descargar su currículum.")}</p></div><div class="ranking-filters"><label class="search-box">${icon("search", 17)}<input type="search" id="candidate-search" aria-label="${t("Search candidates", "Buscar candidatos")}" placeholder="${t("Search candidates", "Buscar candidatos")}" value="${h(query)}"></label><select id="candidate-order" aria-label="${t("Sort candidates", "Ordenar candidatos")}"><option value="desc" ${order === "desc" ? "selected" : ""}>${t("Highest score", "Mayor puntuación")}</option><option value="asc" ${order === "asc" ? "selected" : ""}>${t("Lowest score", "Menor puntuación")}</option><option value="name" ${order === "name" ? "selected" : ""}>${t("Name", "Nombre")}</option></select></div></div><div id="ranking-results">${rankingTable(project, query, order, t)}</div>`;
   return shell(`<div lang="${h(project.language)}"><a class="breadcrumbs" href="${h(scope?.backPath ?? "#/workspace")}">${icon("back", 17)} ${scope ? h(scope.backLabel) : t("All processes", "Todos los procesos")}</a>
-    <div class="workspace-heading compact"><div><p class="eyebrow"><span class="eyebrow-dot"></span> ${isSample ? "SAMPLE REPORT" : t("EVALUATION REPORT", "INFORME DE EVALUACIÓN")}</p><h1>${h(project.title)}</h1><p>${scope ? `${h(scope.project.name)} · ` : ""}${countLabel(project.results.length, t)} · ${project.criteria.length} ${t("criteria", "criterios")}</p></div>
+    <div class="workspace-heading compact"><div>${isSample ? `<span class="report-label">Sample report</span>` : ""}<h1>${h(project.title)}</h1><p>${scope ? `${h(scope.project.name)} · ` : ""}${countLabel(project.results.length, t)} · ${project.criteria.length} ${t("criteria", "criterios")}</p></div>
     <div class="report-actions">${isSample ? "" : `<button class="button btn-outline" data-action="confirm-revise">${icon("edit", 16)} ${project.roleId ? t("Revise batch", "Editar lote") : t("Revise process", "Editar proceso")}</button>`}<button class="button btn-primary" data-action="download-csv">${icon("download", 17)} ${t("Export CSV", "Exportar CSV")}</button></div></div>
     <div class="workspace-panel report-panel"><nav class="report-tabs" aria-label="${t("Report views", "Secciones del informe")}">${tabs.map((tab, index) => `<button data-action="report-tab" data-index="${index}" class="${panel === index ? "active" : ""}" aria-pressed="${panel === index}">${icon(["trophy", "list", "file"][index], 17)} ${tab}</button>`).join("")}</nav><section class="report-content">${body}</section></div>
-    <p class="info-line">${icon("check", 17)} ${t("Review the original resumes before making a hiring decision.", "Revisa los currículums originales antes de tomar una decisión.")}</p></div>`);
+    <p class="info-line">${icon("check", 17)} ${t("Review the original resumes before making a hiring decision.", "Revisa los currículums originales antes de tomar una decisión.")}</p></div>`, isSample);
 }
 
 export function candidateDetails(project, candidate) {

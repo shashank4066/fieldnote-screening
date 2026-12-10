@@ -2,6 +2,7 @@ import "@fontsource-variable/manrope";
 import "@fontsource-variable/fraunces";
 import "@fontsource-variable/fraunces/wght-italic.css";
 import "./style.css";
+import "./workspace.css";
 import {
   MAX_CRITERIA, MAX_RESUMES, candidateName, evaluate, generateCriteria, guessLanguage, normalize, rankingCsv,
   sampleCriteria, sampleResumes, sampleRole, validateCriteria, validateFile, weightTotal,

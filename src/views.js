@@ -25,7 +25,7 @@ const shapes = {
 };
 export const icon = (name, size = 20) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${shapes[name] ?? ""}</svg>`;
 export const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
-export const brand = () => `<span class="brand"><img src="/fieldnote.svg" alt="" width="31" height="31"><span>Fieldnote<span class="period">.</span></span></span>`;
+export const brand = () => `<span class="brand"><img src="/fieldnote.svg" alt="" width="31" height="31"><span>Fieldnote</span></span>`;
 export const avatar = (name, index = 0) => `<span class="avatar avatar-${index % 4}" aria-hidden="true">${escapeHtml(name.trim().split(/\s+/).slice(0, 2).map(part => [...part][0]).join("").toUpperCase())}</span>`;
 export const pill = (value, variant = "") => `<span class="pill ${variant}">${escapeHtml(value)}</span>`;
 export const exampleRanking = evaluate(sampleRole, sampleCriteria, sampleResumes);
