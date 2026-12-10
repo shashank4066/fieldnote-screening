@@ -1,0 +1,1 @@
+var e=`/fieldnote-screening/assets/tesseract-core-lstm.wasm-C0FQbkn0.js`;export{e as default};
